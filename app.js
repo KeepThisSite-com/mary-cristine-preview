@@ -470,7 +470,14 @@
   if (paletteUI) {
     const pbtn = $('[data-palette-toggle]', paletteUI);
     const setOpen = o => { paletteUI.classList.toggle('is-open', o); pbtn.setAttribute('aria-expanded', o); };
-    pbtn.addEventListener('click', e => { e.stopPropagation(); setOpen(!paletteUI.classList.contains('is-open')); });
+    pbtn.addEventListener('click', e => { e.stopPropagation(); paletteUI.classList.remove('is-hinting'); setOpen(!paletteUI.classList.contains('is-open')); });
+    // a short one-time pointer to the button, so a first-time visitor finds it
+    try {
+      if (!sessionStorage.getItem('mc-palette-hint')) {
+        setTimeout(() => { paletteUI.classList.add('is-hinting'); sessionStorage.setItem('mc-palette-hint', '1'); }, 3800);
+        setTimeout(() => paletteUI.classList.remove('is-hinting'), 10500);
+      }
+    } catch (e) {}
     document.addEventListener('click', e => { if (!paletteUI.contains(e.target)) setOpen(false); });
     addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
     $$('[data-palette-set]', paletteUI).forEach(b => b.addEventListener('click', () => {
