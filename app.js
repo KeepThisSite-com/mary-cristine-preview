@@ -92,9 +92,10 @@
     const natural = stacked ? Math.max(...widths) : widths.reduce((a, b) => a + b, 0) + (parseFloat(getComputedStyle(word).columnGap) || 0) * (spans.length - 1);
     const size = Math.max(44, Math.floor(BASE * avail / natural * 100) / 100);
     word.style.setProperty('--word', size + 'px');
-    // Her hair starts part-way up the letters, so the name reads behind her.
-    const overlap = stacked ? size * .46 : size * .5;
+    // Her head rises about half-way up the letters, so the name clearly sits behind her.
+    const overlap = stacked ? size * .7 : size * .66;
     cover.style.setProperty('--mary-top', Math.round(word.offsetTop + word.offsetHeight - overlap) + 'px');
+    cover.style.setProperty('--word-bottom', Math.round(word.offsetTop + word.offsetHeight) + 'px');   // the badge and tagline hang from this on phones
   };
   if (cover) {
     fitCover();

@@ -625,11 +625,11 @@ s{text-decoration-thickness:1px}
   .header.is-top .wordmark{opacity:0}
   .cover{min-height:560px}
   .cover-word{flex-direction:column;align-items:center;gap:0;line-height:.84;top:calc(var(--header-h) + 6px)}
-  .cover-badge{left:12px;top:calc(var(--mary-top,30%) + 5.5vh);gap:.3rem}
+  .cover-badge{left:12px;top:calc(var(--word-bottom,34%) + 4.6vh);gap:.3rem}
   .laurel{width:clamp(17px,3.3vw,26px)}
   .cover-badge b{max-width:5.4em;font-size:clamp(.8125rem,2.2vw,1.0625rem);line-height:1.1}
   .cover-badge i{font-size:clamp(.5625rem,1.4vw,.6875rem);letter-spacing:.12em;margin-top:.35em}
-  .cover-tag{right:12px;top:calc(var(--mary-top,30%) + 5.5vh);font-size:clamp(1.0625rem,2.9vw,1.5rem)}
+  .cover-tag{right:12px;top:calc(var(--word-bottom,34%) + 4.6vh);font-size:clamp(1.0625rem,2.9vw,1.5rem)}
   .cover-title{font-size:clamp(2.1rem,9.4vw,3rem)}
   .cover-cta{margin-top:1.2rem;gap:.8rem 1.3rem}
   .cover-fade{height:62%}
