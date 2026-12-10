@@ -11,9 +11,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..600&family=Newsreader:opsz,wght@6..72,300..500&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="assets/hero-plate-blur.jpg">
-<link rel="preload" as="image" href="assets/mary-cutout.webp">
-<link rel="stylesheet" href="style.css?v=e4631764">
+<link rel="preload" as="image" href="assets/hero-plate-2.jpg">
+<link rel="preload" as="image" href="assets/mary-hero.webp">
+<link rel="stylesheet" href="style.css?v=127ae93b">
 </head>
 <body>
 
@@ -81,12 +81,11 @@
   <!-- 1. COVER: full-screen portrait, wordmark behind her, credential, call to action -->
   <section class="cover" id="top" data-section="cover">
     <div class="cover-stage" aria-hidden="true">
-      <img class="cover-plate" src="assets/hero-plate-blur.jpg" width="1280" height="720" alt="" fetchpriority="high">
+      <img class="cover-plate" src="assets/hero-plate-2.jpg" width="1280" height="800" alt="" fetchpriority="high">
       <div class="cover-shade"></div>
       <p class="cover-word" data-cover-word><span>Mary</span><span>Cristine</span></p>
       <div class="cover-mary" data-cover-mary>
-        <img src="assets/mary-cutout.webp" width="694" height="922" alt="" fetchpriority="high">
-        <video data-live data-src="assets/mary-live.mp4" muted loop playsinline preload="none" tabindex="-1"></video>
+        <img src="assets/mary-hero.webp" width="876" height="1359" alt="" fetchpriority="high">
       </div>
       <div class="cover-fade"></div>
     </div>
@@ -204,19 +203,32 @@
     </div>
   </section>
 
-  <!-- 5. LIVING MAP -->
+  <!-- 5. LIVING MAP: one dark stage. Rows on the left, the map on the right. Hover or tap either one. -->
   <section class="map" id="method" data-section="map">
     <div class="wrap">
-      <div class="gutmap" data-gutmap>
-        <canvas aria-hidden="true"></canvas>
-        <span class="gutmap-core" aria-hidden="true">Gut</span>
+      <div class="map-stage theme-green" data-map-stage>
+        <div class="map-side">
+          <p class="label" data-reveal>The idea behind the course</p>
+          <h2 class="display-l" data-split>Your gut is wired to <em>everything.</em></h2>
+          <p class="map-fact" data-map-fact aria-live="polite"><b>Mood</b><span>Most of your serotonin, the feel-good messenger, is made in your gut.</span></p>
+          <ol class="map-rows" data-reveal-stagger>
+            <li><button class="map-row is-active is-held" type="button" data-map-row data-a="226" data-r="1" aria-pressed="true"><i class="map-row-n">01</i><b>Mood</b><span class="map-row-f"><span data-fact>Most of your serotonin, the feel-good messenger, is made in your gut.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="-90" data-r="0.9" aria-pressed="false"><i class="map-row-n">02</i><b>Focus</b><span class="map-row-f"><span data-fact>Your gut and brain talk all day through the vagus nerve.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="-38" data-r="1" aria-pressed="false"><i class="map-row-n">03</i><b>Energy</b><span class="map-row-f"><span data-fact>Your gut decides how well you turn food into fuel.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="8" data-r="0.92" aria-pressed="false"><i class="map-row-n">04</i><b>Sleep</b><span class="map-row-f"><span data-fact>A calm gut helps your body shift into deep, restoring sleep.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="52" data-r="1" aria-pressed="false"><i class="map-row-n">05</i><b>Skin</b><span class="map-row-f"><span data-fact>Inflammation in the gut often shows up on the skin.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="98" data-r="0.88" aria-pressed="false"><i class="map-row-n">06</i><b>Hormones</b><span class="map-row-f"><span data-fact>Gut bacteria help keep your hormones in balance.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="140" data-r="1" aria-pressed="false"><i class="map-row-n">07</i><b>Cravings</b><span class="map-row-f"><span data-fact>Your microbes send signals that shape what you crave.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+            <li><button class="map-row" type="button" data-map-row data-a="186" data-r="0.92" aria-pressed="false"><i class="map-row-n">08</i><b>Immunity</b><span class="map-row-f"><span data-fact>Around 70% of your immune system lives in your gut.</span></span><span class="map-row-bar" aria-hidden="true"></span></button></li>
+          </ol>
+          <p class="map-hint" data-reveal>Hover or tap any line to follow it</p>
+        </div>
+        <div class="gutmap" data-gutmap>
+          <canvas aria-hidden="true"></canvas>
+          <span class="gutmap-core" aria-hidden="true">Gut</span>
+        </div>
       </div>
-      <div class="map-copy">
-        <p class="label" data-reveal>The idea behind the course</p>
-        <h2 class="display-l" data-split>Your gut is wired to <em>everything.</em></h2>
-        <p class="map-fact" data-map-fact aria-live="polite"><b>Mood</b><span>Most of your serotonin, the feel-good messenger, is made in your gut.</span></p>
-        <p class="body-l" data-reveal>When your gut is restored, your whole system follows: physically, mentally and emotionally. It is not about willpower. It is about biology, rhythm and lasting change.</p>
-      </div>
+      <p class="body-l map-after" data-reveal>When your gut is restored, your whole system follows: physically, mentally and emotionally. It is not about willpower. It is about biology, rhythm and lasting change.</p>
     </div>
   </section>
 
@@ -567,6 +579,6 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js" defer></script>
-<script src="app.js?v=213a2ed9" defer></script>
+<script src="app.js?v=7ccb6f7b" defer></script>
 </body>
 </html>

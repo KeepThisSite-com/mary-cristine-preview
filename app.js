@@ -93,23 +93,13 @@
     const size = Math.max(44, Math.floor(BASE * avail / natural * 100) / 100);
     word.style.setProperty('--word', size + 'px');
     // Her hair starts part-way up the letters, so the name reads behind her.
-    const overlap = stacked ? size * .2 : size * .34;
+    const overlap = stacked ? size * .46 : size * .5;
     cover.style.setProperty('--mary-top', Math.round(word.offsetTop + word.offsetHeight - overlap) + 'px');
   };
   if (cover) {
     fitCover();
     addEventListener('resize', fitCover);
     gsap.set(mary, { xPercent: -50, x: 0 });
-
-    // The still photo comes first. A slow loop of the same shot fades in over it, so she smiles and blinks.
-    const live = $('video[data-live]', mary);
-    if (live && !reduce) {
-      live.addEventListener('playing', () => mary.classList.add('is-live'), { once: true });
-      const start = () => { live.src = live.dataset.src; live.play().catch(() => {}); };
-      addEventListener('load', () => setTimeout(start, 1600), { once: true });
-      if (document.readyState === 'complete') setTimeout(start, 1600);
-      new IntersectionObserver(es => { if (!live.src) return; es[0].isIntersecting ? live.play().catch(() => {}) : live.pause(); }).observe(cover);
-    }
 
     if (!reduce) {
       const plate = $('.cover-plate', cover);
@@ -295,25 +285,42 @@
 
   /* ---------- living map (canvas 2D) ---------- */
   const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // corner cutting: a jagged line becomes a soft curve, both ends stay where they are
+  const soften = (pts, n = 2) => {
+    for (let k = 0; k < n; k++) {
+      const out = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+        out.push([x0 * .75 + x1 * .25, y0 * .75 + y1 * .25], [x0 * .25 + x1 * .75, y0 * .25 + y1 * .75]);
+      }
+      out.push(pts[pts.length - 1]); pts = out;
+    }
+    return pts;
+  };
 
   class GutMap {
     constructor(canvas, o) {
       this.c = canvas; this.ctx = canvas.getContext('2d');
-      this.o = Object.assign({ seed: 23, ink: '15,15,15', accent: '47,107,72', nodes: [], labelRoot: null, alpha: 1, pulses: true, fill: 8, padX: null, padY: null, onActive: null }, o);
-      this.p = 0; this.target = 0; this.active = -1; this.visible = false; this.pulses = []; this.lastPulse = 0; this.w = 0;
-      this.build(); this.resize();
+      this.o = Object.assign({ seed: 23, ink: '244,241,235', accent: '201,242,123', nodes: [], labelRoot: null, fill: 10, onActive: null }, o);
+      this.p = 0; this.target = 0; this.active = -1; this.visible = false; this.w = 0; this.last = 0;
+      this.pulses = []; this.lastPulse = 0; this.rings = []; this.lastRing = 0;
+      this.ptr = { x: 0, y: 0, on: false, a: 0 };
+      this.lit = this.o.nodes.map(() => ({ g: 0, d: 0 }));      // per branch: glow 0..1 and how far the light has run
+      this.build(); this.resize(); this.listen();
       new ResizeObserver(() => this.resize()).observe(canvas);
       new IntersectionObserver(es => { this.visible = es[0].isIntersecting; }, { rootMargin: '120px' }).observe(canvas);
       gsap.ticker.add(t => this.tick(t));
     }
     build() {
       const r = rng(this.o.seed), P = this.paths = [];
-      const add = (pts, depth, parent, at, node) => { P.push({ pts, depth, parent, at, node, dark: r() < .2 }); return P.length - 1; };
-      const twig = (parent, at, x, y, ang, len, depth) => {
-        const steps = 3 + (r() * 3 | 0), pts = [[x, y]]; let a = ang;
+      // root: the branch a line belongs to (-1 for the loose roots around the gut)
+      const add = (pts, depth, parent, at, node, root) => { P.push({ pts, depth, parent, at, node, root, dark: r() < .2, ph: r() * 6.2832, near: 0 }); return P.length - 1; };
+      const twig = (parent, at, x, y, ang, len, depth, root) => {
+        const steps = 3 + (r() * 3 | 0); let pts = [[x, y]], a = ang;
         for (let i = 0; i < steps; i++) { a += (r() - .5) * .95; const l = len / steps * (.6 + r() * .8); x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
-        const id = add(pts, depth, parent, at, -1);
-        if (depth < 2) for (let i = 1; i < pts.length - 1; i++) if (r() < .45) twig(id, i, pts[i][0], pts[i][1], a + (r() < .5 ? 1 : -1) * (.5 + r() * .8), len * (.36 + r() * .3), depth + 1);
+        pts = soften(pts);
+        const id = add(pts, depth, parent, at, -1, root);
+        if (depth < 2) for (let i = 3; i < pts.length - 3; i += 4) if (r() < .45) twig(id, i, pts[i][0], pts[i][1], a + (r() < .5 ? 1 : -1) * (.5 + r() * .8), len * (.36 + r() * .3), depth + 1, root);
       };
       const branch = (ang, rad, node) => {
         const steps = 9 + (r() * 3 | 0), tx = Math.cos(ang) * rad, ty = Math.sin(ang) * rad, nx = -Math.sin(ang), ny = Math.cos(ang), pts = [[0, 0]];
@@ -324,21 +331,23 @@
           const env = Math.pow(Math.sin(Math.PI * t), .7);
           pts.push([tx * t + nx * off * env, ty * t + ny * off * env]);
         }
-        const id = add(pts, 0, -1, 0, node);
-        for (let i = 2; i < pts.length - 1; i++) if (r() < .62) {
-          const dir = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
-          twig(id, i, pts[i][0], pts[i][1], dir + (r() < .5 ? 1 : -1) * (.45 + r() * .75), rad * (.15 + r() * .2), 1);
+        const sp = soften(pts), id = add(sp, 0, -1, 0, node, node);
+        for (let i = 7; i < sp.length - 5; i += 4) if (r() < .62) {
+          const dir = Math.atan2(sp[i][1] - sp[i - 1][1], sp[i][0] - sp[i - 1][0]);
+          twig(id, i, sp[i][0], sp[i][1], dir + (r() < .5 ? 1 : -1) * (.45 + r() * .75), rad * (.15 + r() * .2), 1, node);
         }
       };
       this.o.nodes.forEach((n, i) => branch(n.a * Math.PI / 180, n.r || 1, i));
-      for (let i = 0; i < this.o.fill; i++) twig(-1, 0, 0, 0, r() * Math.PI * 2, .3 + r() * .34, 0);
+      for (let i = 0; i < this.o.fill; i++) twig(-1, 0, 0, 0, r() * Math.PI * 2, .3 + r() * .34, 0, -1);
+      this.mains = P.filter(p => p.node >= 0);
+      this.byRoot = this.o.nodes.map((_, i) => P.filter(p => p.root === i));
     }
     resize() {
       const w = this.c.clientWidth, h = this.c.clientHeight; if (!w || !h) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2), small = w < 620;
       this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); this.dpr = dpr; this.w = w; this.h = h;
       this.cx = w / 2; this.cy = h / 2;
-      this.rx = w / 2 - (this.o.padX ?? (small ? 44 : 130)); this.ry = h / 2 - (this.o.padY ?? (small ? 46 : 42));
+      this.rx = w / 2 - (small ? 50 : 72); this.ry = h / 2 - (small ? 30 : 34);
       let maxT = 0;
       for (const p of this.paths) {
         p.px = p.pts.map(([x, y]) => [this.cx + x * this.rx, this.cy + y * this.ry]);
@@ -348,108 +357,181 @@
         p.start = p.parent < 0 ? 0 : this.paths[p.parent].start + this.paths[p.parent].cum[p.at];
         maxT = Math.max(maxT, p.start + p.len);
       }
-      this.maxT = maxT; this.mains = this.paths.filter(p => p.node >= 0);
-      this.placeLabels(small); this.draw(performance.now() / 1000);
+      this.maxT = maxT;
+      this.reach = this.byRoot.map(list => Math.max(...list.map(p => p.start + p.len)));
+      this.placeLabels(); this.draw(performance.now() / 1000);
     }
-    placeLabels(small) {
+    placeLabels() {
       const root = this.o.labelRoot; if (!root) return;
       if (!this.labels) this.labels = this.o.nodes.map((n, i) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'gutmap-node';
-        b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = n.label; root.appendChild(b);
-        ['pointerenter', 'click', 'focus'].forEach(ev => b.addEventListener(ev, () => this.setActive(i, true)));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'gutmap-node'; b.textContent = n.label; root.appendChild(b);
+        ['pointerenter', 'click', 'focus'].forEach(ev => b.addEventListener(ev, e => { if (ev === 'pointerenter' && e.pointerType === 'touch') return; this.setActive(i, true); }));
         return b;
       });
-      this.labels.forEach((b, i) => {
-        const p = this.mains[i], e = p.px[p.px.length - 1], a = this.o.nodes[i].a * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
-        b.dataset.side = small ? (sn < .2 ? 'top' : 'bottom') : Math.abs(cs) > .5 ? (cs > 0 ? 'right' : 'left') : (sn < 0 ? 'top' : 'bottom');
-        b.style.left = e[0] + 'px'; b.style.top = e[1] + 'px';
-      });
+      this.labels.forEach((b, i) => { const p = this.mains[i], e = p.px[p.px.length - 1]; b.style.left = e[0] + 'px'; b.style.top = e[1] + 'px'; });
+    }
+    // pointer: light the lines near it, and pick the branch under it
+    listen() {
+      const root = this.o.labelRoot; if (!root) return;
+      const at = e => { const r = this.c.getBoundingClientRect(); this.ptr.x = e.clientX - r.left; this.ptr.y = e.clientY - r.top; };
+      root.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; at(e); this.ptr.on = true; this.scan(34); }, { passive: true });
+      root.addEventListener('pointerleave', () => { this.ptr.on = false; root.style.cursor = ''; });
+      root.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; at(e); this.scan(46); }, { passive: true });
+    }
+    scan(reach) {
+      const { x, y } = this.ptr, R = 150; let best = -1, bestD = 1e9;
+      for (const p of this.paths) {
+        let d = 1e9;
+        for (let i = 0; i < p.px.length; i += 2) { const dx = p.px[i][0] - x, dy = p.px[i][1] - y, q = dx * dx + dy * dy; if (q < d) d = q; }
+        d = Math.sqrt(d); p.near = Math.max(0, 1 - d / R);
+        if (p.root >= 0 && d < bestD) { bestD = d; best = p.root; }
+      }
+      const hit = this.p > .9 && bestD < reach;
+      this.o.labelRoot.style.cursor = hit ? 'pointer' : '';
+      if (hit) this.setActive(best, true);
     }
     setProgress(v) { this.target = v; }
     setActive(i, user) {
-      if (i === this.active) return; this.active = i;
+      if (i === this.active) { if (user && this.o.onActive) this.o.onActive(i, true, true); return; }
+      this.active = i;
       if (this.labels) this.labels.forEach((b, k) => b.classList.toggle('is-active', k === i));
-      if (this.o.onActive) this.o.onActive(i, !!user);
+      if (this.o.onActive) this.o.onActive(i, !!user, false);
     }
     pointAt(p, dist) {
       const c = p.cum; let i = 1; while (i < c.length - 1 && c[i] < dist) i++;
       const k = Math.min(1, Math.max(0, (dist - c[i - 1]) / ((c[i] - c[i - 1]) || 1)));
       return [p.px[i - 1][0] + (p.px[i][0] - p.px[i - 1][0]) * k, p.px[i - 1][1] + (p.px[i][1] - p.px[i - 1][1]) * k];
     }
+    trace(p, vis) {
+      const ctx = this.ctx; ctx.beginPath(); ctx.moveTo(p.px[0][0], p.px[0][1]);
+      for (let i = 1; i < p.px.length; i++) {
+        if (p.cum[i] <= vis) ctx.lineTo(p.px[i][0], p.px[i][1]);
+        else { const q = this.pointAt(p, vis); ctx.lineTo(q[0], q[1]); break; }
+      }
+    }
     tick(t) {
-      if (!this.visible || !this.w) return;
-      const d = this.target - this.p; this.p = Math.abs(d) > .0005 ? this.p + d * .1 : this.target;
+      if (!this.visible || !this.w) { this.last = t; return; }
+      // easing by elapsed time, so a slow device ends up in the same place as a fast one
+      const dt = Math.min(.25, Math.max(0, t - this.last)), k = r => 1 - Math.exp(-r * dt); this.last = t;
+      const d = this.target - this.p; this.p = Math.abs(d) > .0005 ? this.p + d * k(6.5) : this.target;
+      this.ptr.a += ((this.ptr.on ? 1 : 0) - this.ptr.a) * k(8);
+      this.lit.forEach((L, i) => {
+        if (i === this.active) { L.g += (1 - L.g) * k(9); L.d = Math.min(this.reach[i], L.d + this.reach[i] * dt / .95); }
+        else { L.g += (0 - L.g) * k(6.5); if (L.g < .012) { L.g = 0; L.d = 0; } }
+        if (reduce) { L.g = i === this.active ? 1 : 0; L.d = this.reach[i]; }
+      });
       this.draw(t);
     }
     draw(t) {
-      const { ctx, dpr, o } = this, A = o.alpha, reach = this.p * this.maxT * 1.03;
+      const { ctx, dpr, o } = this, reach = this.p * this.maxT * 1.03, TAU = 6.2832;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, this.w, this.h); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const any = this.lit.reduce((m, L) => Math.max(m, L.g), 0), pa = this.ptr.a;
+      // a soft light under the pointer
+      if (pa > .01) {
+        const R = 170, g = ctx.createRadialGradient(this.ptr.x, this.ptr.y, 0, this.ptr.x, this.ptr.y, R);
+        g.addColorStop(0, `rgba(${o.accent},${.13 * pa})`); g.addColorStop(1, `rgba(${o.accent},0)`);
+        ctx.fillStyle = g; ctx.fillRect(this.ptr.x - R, this.ptr.y - R, R * 2, R * 2);
+      }
+      // 1. every line, quiet. Lines near the pointer wake up, lines of other branches step back.
       for (const p of this.paths) {
         const vis = Math.min(p.len, reach - p.start); if (vis <= 0) continue;
-        const on = p.node >= 0 && p.node === this.active;
-        const a = Math.min(1, (p.depth === 0 ? (p.node >= 0 ? .5 : .3) : p.depth === 1 ? .27 : .18) * (p.dark ? 1.6 : 1)) * A;
-        ctx.lineWidth = on ? 1.4 : p.depth === 0 ? 1 : .8;
-        ctx.strokeStyle = on ? `rgba(${o.accent},${.95 * A})` : `rgba(${o.ink},${a})`;
-        ctx.beginPath(); ctx.moveTo(p.px[0][0], p.px[0][1]);
-        for (let i = 1; i < p.px.length; i++) {
-          if (p.cum[i] <= vis) ctx.lineTo(p.px[i][0], p.px[i][1]);
-          else { const q = this.pointAt(p, vis); ctx.lineTo(q[0], q[1]); break; }
+        const mine = p.root >= 0 ? this.lit[p.root].g : 0, back = 1 - .5 * any * (1 - mine);
+        let a = (p.depth === 0 ? (p.node >= 0 ? .82 : .46) : p.depth === 1 ? .44 : .3) * (p.dark ? 1.4 : 1) * back;
+        if (pa > .01) a *= 1 + 1.6 * pa * p.near;
+        ctx.lineWidth = p.depth === 0 ? (p.node >= 0 ? 1.35 : 1.1) : .85; ctx.strokeStyle = `rgba(${o.ink},${Math.min(1, a)})`;
+        this.trace(p, vis); ctx.stroke();
+        if (vis >= p.len && p.node < 0) {
+          const e = p.px[p.px.length - 1], tw = reduce ? .6 : .46 + .24 * Math.sin(t * 1.3 + p.ph);
+          ctx.fillStyle = `rgba(${o.ink},${tw * back})`; ctx.beginPath(); ctx.arc(e[0], e[1], 1.4, 0, TAU); ctx.fill();
         }
-        ctx.stroke();
-        if (vis >= p.len && p.node < 0) { const e = p.px[p.px.length - 1]; ctx.fillStyle = `rgba(${o.ink},${.42 * A})`; ctx.beginPath(); ctx.arc(e[0], e[1], 1.3, 0, 6.2832); ctx.fill(); }
+      }
+      // 2. the chosen branch fills with light from the gut outward, its small roots follow
+      for (let i = 0; i < this.lit.length; i++) {
+        const L = this.lit[i]; if (L.g < .01) continue;
+        const front = Math.min(reach, L.d);
+        for (const p of this.byRoot[i]) {
+          const vis = Math.min(p.len, front - p.start); if (vis <= 0) continue;
+          const main = p.node >= 0;
+          if (main) { ctx.lineWidth = 7; ctx.strokeStyle = `rgba(${o.accent},${.13 * L.g})`; this.trace(p, vis); ctx.stroke(); }
+          ctx.lineWidth = main ? 2.1 : 1.2; ctx.strokeStyle = `rgba(${o.accent},${(main ? 1 : .82) * L.g})`;
+          this.trace(p, vis); ctx.stroke();
+          if (!main && vis >= p.len) { const e = p.px[p.px.length - 1]; ctx.fillStyle = `rgba(${o.accent},${L.g})`; ctx.beginPath(); ctx.arc(e[0], e[1], 1.9, 0, TAU); ctx.fill(); }
+        }
+        const m = this.mains[i], tip = Math.min(m.len, front);
+        if (tip > 0 && tip < m.len) { const q = this.pointAt(m, tip); ctx.fillStyle = `rgba(${o.accent},${L.g})`; ctx.beginPath(); ctx.arc(q[0], q[1], 3.2, 0, TAU); ctx.fill(); }
       }
       if (this.labels) for (const p of this.mains) this.labels[p.node].classList.toggle('is-in', reach >= p.start + p.len - 1);
-      // core
-      const beat = (Math.sin(t * 2) + 1) / 2, k = Math.min(1, this.p * 5);
-      ctx.fillStyle = `rgba(${o.accent},${.15 * A * k})`; ctx.beginPath(); ctx.arc(this.cx, this.cy, 11 + beat * 5, 0, 6.2832); ctx.fill();
-      ctx.fillStyle = `rgba(${o.accent},${A * Math.min(1, k + .3)})`; ctx.beginPath(); ctx.arc(this.cx, this.cy, 4.5, 0, 6.2832); ctx.fill();
-      // signals travelling from the gut outward
-      if (o.pulses && !reduce && this.p > .97) {
-        if (t - this.lastPulse > .6) {
+      // 3. the gut: a steady centre, slow rings leaving it
+      const k = Math.min(1, this.p * 5), beat = (Math.sin(t * 2) + 1) / 2;
+      if (!reduce && this.p > .15) {
+        if (t - this.lastRing > 2.1) { this.lastRing = t; this.rings.push(t); }
+        this.rings = this.rings.filter(t0 => t - t0 < 3.4);
+        for (const t0 of this.rings) { const q = (t - t0) / 3.4; ctx.strokeStyle = `rgba(${o.accent},${.3 * (1 - q) * k})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(this.cx, this.cy, 9 + q * 62, 0, TAU); ctx.stroke(); }
+      }
+      ctx.fillStyle = `rgba(${o.accent},${.17 * k})`; ctx.beginPath(); ctx.arc(this.cx, this.cy, 12 + beat * 5, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(${o.accent},${Math.min(1, k + .3)})`; ctx.beginPath(); ctx.arc(this.cx, this.cy, 5, 0, TAU); ctx.fill();
+      // 4. signals travelling along the lines, most of them outward
+      if (!reduce && this.p > .97) {
+        if (t - this.lastPulse > .28) {
           this.lastPulse = t;
-          const act = this.active >= 0 && Math.random() < .55 ? this.mains[this.active] : this.mains[Math.random() * this.mains.length | 0];
-          this.pulses.push({ p: act, t0: t, dur: 1.5 + Math.random() });
+          const act = this.active >= 0 ? this.mains[this.active] : null, pick = Math.random();
+          const p = act && pick < .42 ? act : pick < .78 ? this.mains[Math.random() * this.mains.length | 0] : this.paths[Math.random() * this.paths.length | 0];
+          this.pulses.push({ p, t0: t, dur: Math.max(.8, p.len / 210) + Math.random() * .7, back: Math.random() < .2 });
         }
         this.pulses = this.pulses.filter(u => t - u.t0 < u.dur);
         for (const u of this.pulses) {
-          const kk = (t - u.t0) / u.dur, e = kk * kk * (3 - 2 * kk), d = e * u.p.len, q = this.pointAt(u.p, d), q2 = this.pointAt(u.p, Math.max(0, d - 24));
-          const fade = Math.sin(Math.PI * kk);
-          const g = ctx.createLinearGradient(q2[0], q2[1], q[0], q[1]); g.addColorStop(0, `rgba(${o.accent},0)`); g.addColorStop(1, `rgba(${o.accent},${.9 * A * fade})`);
-          ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(q2[0], q2[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
-          ctx.fillStyle = `rgba(${o.accent},${A * fade})`; ctx.beginPath(); ctx.arc(q[0], q[1], 2, 0, 6.2832); ctx.fill();
+          const kk = (t - u.t0) / u.dur, e = kk * kk * (3 - 2 * kk), d = (u.back ? 1 - e : e) * u.p.len;
+          const q = this.pointAt(u.p, d), q2 = this.pointAt(u.p, Math.max(0, Math.min(u.p.len, d + (u.back ? 26 : -26)))), fade = Math.sin(Math.PI * kk);
+          const g = ctx.createLinearGradient(q2[0], q2[1], q[0], q[1]); g.addColorStop(0, `rgba(${o.accent},0)`); g.addColorStop(1, `rgba(${o.accent},${.95 * fade})`);
+          ctx.strokeStyle = g; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.moveTo(q2[0], q2[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+          ctx.fillStyle = `rgba(${o.accent},${.2 * fade})`; ctx.beginPath(); ctx.arc(q[0], q[1], 6, 0, TAU); ctx.fill();
+          ctx.fillStyle = `rgba(${o.accent},${fade})`; ctx.beginPath(); ctx.arc(q[0], q[1], 2.1, 0, TAU); ctx.fill();
         }
       }
     }
   }
 
-  const NODES = [
-    { label: 'Focus', a: -90, r: .9, fact: 'Your gut and brain talk all day through the vagus nerve.' },
-    { label: 'Energy', a: -38, r: 1, fact: 'Your gut decides how well you turn food into fuel.' },
-    { label: 'Sleep', a: 8, r: .92, fact: 'A calm gut helps your body shift into deep, restoring sleep.' },
-    { label: 'Skin', a: 52, r: 1, fact: 'Inflammation in the gut often shows up on the skin.' },
-    { label: 'Hormones', a: 98, r: .88, fact: 'Gut bacteria help keep your hormones in balance.' },
-    { label: 'Cravings', a: 140, r: 1, fact: 'Your microbes send signals that shape what you crave.' },
-    { label: 'Immunity', a: 186, r: .92, fact: 'Around 70% of your immune system lives in your gut.' },
-    { label: 'Mood', a: 226, r: 1, fact: 'Most of your serotonin, the feel-good messenger, is made in your gut.' }
-  ];
+  // The rows beside the map are the content. The map reads its branches from them.
   const mapRoot = $('[data-gutmap]');
   if (mapRoot) {
+    const stage = mapRoot.closest('[data-map-stage]') || mapRoot.parentElement;
+    const rows = $$('[data-map-row]', stage);
+    const NODES = rows.map(r => ({ label: $('b', r).textContent, a: +r.dataset.a, r: +r.dataset.r || 1, fact: $('[data-fact]', r).textContent }));
     const fact = $('[data-map-fact]'), fb = $('b', fact), fs = $('span', fact);
-    let timer = null, cur = -1;
-    const show = i => {
+    const DUR = 4200, HOLD = 7000;
+    let timer = null, resumeT = null, cur = 0, started = false, inside = false;
+    const restartBar = i => { const bar = $('.map-row-bar', rows[i]); if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; } };
+    const show = (i, held) => {
       cur = i;
+      rows.forEach((r, k) => { r.classList.toggle('is-active', k === i); r.classList.toggle('is-held', k === i && (held || reduce)); r.setAttribute('aria-pressed', k === i); });
+      restartBar(i);
       if (reduce) { fb.textContent = NODES[i].label; fs.textContent = NODES[i].fact; return; }
       gsap.to([fb, fs], { opacity: 0, duration: .18, overwrite: true, onComplete: () => { fb.textContent = NODES[i].label; fs.textContent = NODES[i].fact; gsap.to([fb, fs], { opacity: 1, duration: .45 }); } });
     };
-    const map = new GutMap($('canvas', mapRoot), {
-      nodes: NODES, labelRoot: mapRoot, ink: cssVar('--ink-rgb') || '15,15,15', accent: cssVar('--leaf-rgb') || '47,107,72',
-      onActive: (i, user) => { show(i); if (user && timer) { clearInterval(timer); timer = setInterval(next, 5200); } }
-    });
-    addEventListener('mc:palette', () => { map.o.ink = cssVar('--ink-rgb') || map.o.ink; map.o.accent = cssVar('--leaf-rgb') || map.o.accent; map.draw(performance.now() / 1000); });
     const next = () => map.setActive((cur + 1) % NODES.length);
-    const startCycle = () => { if (timer) return; map.setActive(7); timer = setInterval(next, 3400); };
-    if (reduce) { map.p = map.target = 1; map.active = 7; map.resize(); map.labels.forEach((b, k) => b.classList.toggle('is-active', k === 7)); }
-    else ScrollTrigger.create({ trigger: mapRoot, start: 'top 82%', end: 'center 52%', scrub: true, onUpdate: s => { map.setProgress(s.progress); if (s.progress > .985) startCycle(); } });
+    const run = () => { clearInterval(timer); timer = setInterval(next, DUR); };
+    // the tour pauses while someone explores, and picks up again after they leave
+    const resumeIn = ms => { clearTimeout(resumeT); resumeT = setTimeout(() => { if (inside || !started || reduce) return; rows[cur].classList.remove('is-held'); restartBar(cur); run(); }, ms); };
+    const hold = () => { clearInterval(timer); timer = null; if (!inside) resumeIn(HOLD); };
+    const map = new GutMap($('canvas', mapRoot), {
+      nodes: NODES, labelRoot: mapRoot, ink: cssVar('--bone-rgb') || '244,241,235', accent: cssVar('--lime-rgb') || '201,242,123',
+      onActive: (i, user, same) => { if (same) rows[i].classList.add('is-held'); else show(i, user); if (user) hold(); }
+    });
+    rows.forEach((r, i) => ['pointerenter', 'click', 'focus'].forEach(ev => r.addEventListener(ev, e => { if (ev === 'pointerenter' && e.pointerType === 'touch') return; map.setActive(i, true); })));
+    stage.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') inside = true; });
+    stage.addEventListener('pointerleave', () => { inside = false; if (started && !timer) resumeIn(2600); });
+    addEventListener('mc:palette', () => { map.o.ink = cssVar('--bone-rgb') || map.o.ink; map.o.accent = cssVar('--lime-rgb') || map.o.accent; map.draw(performance.now() / 1000); });
+    const begin = () => { if (started) return; started = true; if (map.active < 0) map.setActive(0); if (!inside) run(); };
+    if (reduce) { map.p = map.target = 1; started = true; map.setActive(0); map.resize(); }
+    else {
+      // The lines wait until the map is well inside the screen, then grow on their own.
+      // They used to follow the scroll, so they were half drawn before anyone was looking.
+      const grow = { v: 0 };
+      ScrollTrigger.create({
+        trigger: mapRoot, start: () => innerWidth < 900 ? 'top 62%' : 'top 52%', once: true,
+        onEnter: () => gsap.to(grow, { v: 1, duration: 2.6, ease: 'power2.inOut', onUpdate: () => map.setProgress(grow.v), onComplete: begin })
+      });
+    }
   }
 
   /* ---------- palette switcher (pitch tool, remove before go-live) ---------- */
