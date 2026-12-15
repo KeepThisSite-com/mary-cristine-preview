@@ -47,20 +47,26 @@
   burger.addEventListener('click', () => setMenu(!menuOpen));
   addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen) setMenu(false); });
 
-  // The header is clear over the cover photo and turns solid once the cover is gone.
+  // The header is clear over the cover photo (or a dark page opening) and turns solid once it is gone.
+  // The wordmark hides at the top only on the cover, where the big name is already on screen.
+  const darkTop = cover || $('main > .page-hero.theme-green:first-child');
   const syncHeader = (y, dir) => {
-    const ch = cover ? cover.offsetHeight : 0, hh = header.offsetHeight;
+    const ch = darkTop ? darkTop.offsetHeight : 0, hh = header.offsetHeight;
     header.classList.toggle('is-over', y < ch - hh);
-    header.classList.toggle('is-top', y < ch * .3);
+    header.classList.toggle('is-top', !!cover && y < ch * .3);
     header.classList.toggle('is-scrolled', y > ch - hh + 4);
     header.classList.toggle('is-hidden', !menuOpen && dir === 1 && y > ch + 600);
   };
   ScrollTrigger.create({ start: 0, end: 'max', onUpdate: s => syncHeader(s.scroll(), s.direction) });
   syncHeader(window.scrollY, 0);
 
-  $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
-    const id = a.getAttribute('href');
+  // In-page links scroll smoothly. That includes links to this same page, like course.html#pricing on the course page.
+  const samePage = a => { try { const u = new URL(a.href, location.href); return u.origin === location.origin && u.pathname.replace(/index\.html$/, '') === location.pathname.replace(/index\.html$/, '') && u.hash; } catch (e) { return false; } };
+  $$('a[href*="#"]').forEach(a => a.addEventListener('click', e => {
     if (a.dataset.variant) return;            // handled below
+    if (a.getAttribute('href') === '#') { e.preventDefault(); return; }   // placeholder links in the preview
+    const id = samePage(a);
+    if (!id) { if (menuOpen) setMenu(false); return; }
     e.preventDefault();
     if (id.length < 2) return;
     const el = id === '#top' ? 0 : $(id);
@@ -68,15 +74,20 @@
     if (menuOpen) setMenu(false);
     goTo(el);
   }));
+  // Arriving from another page with a #section in the address: land on it once the page has its final layout.
+  if (location.hash.length > 1) addEventListener('load', () => { const el = $(location.hash); if (el) setTimeout(() => goTo(el), 60); }, { once: true });
 
-  // Buy buttons are placeholders in this preview.
+  // Buy buttons and forms are placeholders in this preview.
   const toast = document.createElement('div'); toast.className = 'toast'; toast.setAttribute('role', 'status'); document.body.appendChild(toast);
   let toastT;
+  const say = (msg, ms) => { toast.textContent = msg; toast.classList.add('is-on'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('is-on'), ms || 2800); };
   $$('a[data-variant]').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
-    toast.textContent = 'Preview only. On the live store this opens checkout.';
-    toast.classList.add('is-on'); clearTimeout(toastT);
-    toastT = setTimeout(() => toast.classList.remove('is-on'), 2800);
+    say('Preview only. On the live store this opens checkout.');
+  }));
+  $$('form[data-preview-form]').forEach(f => f.addEventListener('submit', e => {
+    e.preventDefault();
+    say('Preview only. On the live site this goes to Mary\'s team.', 3400);
   }));
 
   /* ---------- cover: wordmark fitted to the width, Mary in front of it ---------- */
